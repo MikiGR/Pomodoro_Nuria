@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pomodoro de Nuria</title>
+<style>
+  :root {
+    --work: #e2574c;
+    --work-soft: #fdecea;
+    --break: #2e9e6b;
+    --break-soft: #e6f6ee;
+    --ink: #2b2b33;
+    --muted: #7a7a88;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--work-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    transition: background .6s ease;
+  }
+  body.break { background: var(--break-soft); }
+  .card {
+    background: var(--card);
+    border-radius: 24px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.08);
+    padding: 32px 28px;
+    width: 100%;
+    max-width: 420px;
+    text-align: center;
+  }
+  h1 { margin: 0 0 4px; font-size: 1.4rem; }
+  .mode {
+    display: inline-block;
+    margin: 8px 0 16px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: .9rem;
+    color: #fff;
+    background: var(--work);
+    transition: background .6s ease;
+  }
+  body.break .mode { background: var(--break); }
+
+  .ring { position: relative; width: 260px; height: 260px; margin: 0 auto; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 12; }
+  .ring .track { stroke: #f0f0f3; }
+  .ring .bar {
+    stroke: var(--work);
+    stroke-linecap: round;
+    transition: stroke-dashoffset .3s linear, stroke .6s ease;
+  }
+  body.break .ring .bar { stroke: var(--break); }
+  .time {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .time .digits { font-size: 3.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .time .state { font-size: .85rem; color: var(--muted); margin-top: 2px; min-height: 1em; }
+
+  .message {
+    min-height: 3.2em;
+    margin: 18px 0 8px;
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--work);
+    transition: color .6s ease;
+  }
+  body.break .message { color: var(--break); }
+  .message.pop { animation: pop .5s ease; }
+  @keyframes pop { 0% { transform: scale(.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+  .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 600;
+    border: none; border-radius: 12px;
+    padding: 12px 20px; cursor: pointer;
+    transition: transform .1s ease, opacity .2s;
+  }
+  button:active { transform: scale(.97); }
+  .primary { background: var(--work); color: #fff; min-width: 140px; }
+  body.break .primary { background: var(--break); }
+  .secondary { background: #f0f0f3; color: var(--ink); }
+
+  .count { margin-top: 18px; color: var(--muted); font-size: .9rem; }
+  .tomatoes { font-size: 1.2rem; letter-spacing: 2px; min-height: 1.4em; }
+
+  details { margin-top: 20px; text-align: left; }
+  summary { cursor: pointer; color: var(--muted); font-weight: 600; text-align: center; }
+  .settings { display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: center; margin-top: 14px; }
+  .settings label { font-size: .95rem; }
+  .settings input[type=number] {
+    width: 80px; padding: 8px; border-radius: 10px; border: 1px solid #ddd;
+    font: inherit; text-align: center;
+  }
+  .settings input[type=checkbox] { width: 20px; height: 20px; justify-self: end; }
+  .hint { font-size: .8rem; color: var(--muted); margin-top: 10px; text-align: center; }
+
+  /* ---- Foto ---- */
+  .avatar {
+    width: 96px; height: 96px; border-radius: 50%;
+    margin: -72px auto 10px; display: block;
+    object-fit: cover; background: #fff;
+    border: 4px solid var(--work); box-shadow: 0 6px 20px rgba(0,0,0,.12);
+    cursor: pointer; transition: border-color .6s ease, transform .2s ease;
+  }
+  .avatar:hover { transform: scale(1.04); }
+  body.break .avatar { border-color: var(--break); }
+  .card.with-photo { margin-top: 60px; }
+  body.has-bg {
+    background:
+      linear-gradient(rgba(253,236,234,.72), rgba(253,236,234,.72)),
+      var(--photo) center / cover fixed no-repeat;
+  }
+  body.has-bg.break {
+    background:
+      linear-gradient(rgba(230,246,238,.72), rgba(230,246,238,.72)),
+      var(--photo) center / cover fixed no-repeat;
+  }
+  body.has-bg .card { background: rgba(255,255,255,.92); backdrop-filter: blur(6px); }
+  .photo-row { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .photo-row button { padding: 8px 14px; font-size: .9rem; }
+  .avatar { object-position: 50% 68%; }
+  body.has-bg, body.has-bg.break { background-position: center, 50% 60%; }
+
+  /* ---- Celebración en cada cambio de fase ---- */
+  .celebrate {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(30, 20, 30, .55); backdrop-filter: blur(4px);
+    padding: 24px;
+  }
+  .celebrate[hidden] { display: none; }
+  .celebrate .box {
+    background: #fff; border-radius: 24px; padding: 16px 16px 22px;
+    max-width: 380px; width: 100%; text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3);
+    animation: zoomIn .5s cubic-bezier(.2,1.4,.4,1);
+  }
+  .celebrate img {
+    width: 100%; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 60%;
+    border-radius: 16px; display: block;
+  }
+  .celebrate h2 { margin: 16px 0 6px; font-size: 1.35rem; color: var(--work); }
+  .celebrate.to-break h2 { color: var(--break); }
+  .celebrate p { margin: 0 0 16px; color: var(--muted); }
+  .celebrate.to-break .primary { background: var(--break); }
+  @keyframes zoomIn { from { transform: scale(.7); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+</style>
+</head>
+<body>
+  <main class="card" id="card">
+    <img class="avatar" id="avatar" alt="Foto de Nuria" title="Cambiar foto" hidden>
+    <h1>🍅 Pomodoro de Nuria</h1>
+    <div class="mode" id="mode">Tiempo de trabajo</div>
+
+    <div class="ring">
+      <svg width="260" height="260" viewBox="0 0 260 260">
+        <circle class="track" cx="130" cy="130" r="115"></circle>
+        <circle class="bar" id="bar" cx="130" cy="130" r="115"></circle>
+      </svg>
+      <div class="time">
+        <div class="digits" id="digits">25:00</div>
+        <div class="state" id="state">Listo para empezar</div>
+      </div>
+    </div>
+
+    <div class="message" id="message">¡Vamos Nuria, tú puedes! 💪</div>
+
+    <div class="controls">
+      <button class="primary" id="startBtn">▶ Empezar</button>
+      <button class="secondary" id="resetBtn" title="Reiniciar la fase actual">↺ Reiniciar</button>
+      <button class="secondary" id="skipBtn" title="Saltar a la siguiente fase">⏭ Saltar</button>
+    </div>
+
+    <div class="count">
+      <div class="tomatoes" id="tomatoes"></div>
+      <div id="countText">Pomodoros completados hoy: 0</div>
+    </div>
+
+    <details>
+      <summary>⚙️ Configuración</summary>
+      <div class="settings">
+        <label for="workMin">Tiempo efectivo (minutos)</label>
+        <input type="number" id="workMin" min="1" max="180" value="25">
+        <label for="breakMin">Tiempo de descanso (minutos)</label>
+        <input type="number" id="breakMin" min="1" max="60" value="5">
+        <label for="autoNext">Pasar automáticamente a la siguiente fase</label>
+        <input type="checkbox" id="autoNext" checked>
+        <label for="sound">Sonido al terminar</label>
+        <input type="checkbox" id="sound" checked>
+        <label>Foto</label>
+        <span></span>
+        <div class="photo-row">
+          <button type="button" class="secondary" id="photoBtn">📷 Elegir foto</button>
+          <button type="button" class="secondary" id="photoDel" hidden>🗑 Quitar</button>
+          <input type="file" id="photoInput" accept="image/*" hidden>
+        </div>
+        <label for="photoBg">Usar la foto también de fondo</label>
+        <input type="checkbox" id="photoBg">
+      </div>
+      <div class="hint">Los cambios se aplican al reiniciar o en la siguiente fase. Se guardan en este navegador.</div>
+    </details>
+  </main>
+
+  <div class="celebrate" id="celebrate" hidden>
+    <div class="box">
+      <img id="celebrateImg" alt="Foto de Nuria">
+      <h2 id="celebrateTitle"></h2>
+      <p id="celebrateText"></p>
+      <button class="primary" id="celebrateBtn">¡Vamos! 💪</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const R = 115, CIRC = 2 * Math.PI * R;
+  const bar = $('bar');
+  bar.style.strokeDasharray = CIRC;
+
+  // ---- Mensajes de ánimo según el progreso ----
+  const WORK_MSGS = [
+    { from: 0.00, msgs: ['¡Vamos Nuria, tú puedes! 💪', '¡A por ello Nuria! 🚀', '¡Concentración total, Nuria! 🎯'] },
+    { from: 0.30, msgs: ['¡Muy bien Nuria, sigue así! ✨', '¡Vas genial, Nuria! 🔥'] },
+    { from: 0.50, msgs: ['¡Ánimo Nuria, ya queda menos!! 💖', '¡Ya llevas más de la mitad, Nuria! 🙌'] },
+    { from: 0.80, msgs: ['¡Ánimo Nuria, ya queda menos!! 🏁', '¡Último empujón, Nuria! ⚡'] },
+  ];
+  const BREAK_MSGS = ['¡Bien hecho Nuria! Descansa un poco ☕', '¡Te lo has ganado, Nuria! 🌿', 'Respira, estira y bebe agua, Nuria 💧'];
+  const PAUSE_MSG = 'Pausa… cuando quieras seguimos, Nuria 😊';
+  const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+  // ---- Estado ----
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('pomodoro-nuria') || '{}'); } catch (e) {}
+  const cfg = {
+    work: saved.work || 25,
+    brk: saved.brk || 5,
+    autoNext: saved.autoNext ?? true,
+    sound: saved.sound ?? true,
+  };
+  const today = new Date().toDateString();
+  let completed = saved.day === today ? (saved.completed || 0) : 0;
+
+  let phase = 'work';            // 'work' | 'break'
+  let total = cfg.work * 60000;  // ms totales de la fase
+  let remaining = total;         // ms restantes
+  let running = false;
+  let endAt = 0;                 // timestamp de fin cuando está en marcha
+  let tickId = null;
+  let msgTier = -1;
+  let started = false;           // la fase ya se inició alguna vez
+
+  $('workMin').value = cfg.work;
+  $('breakMin').value = cfg.brk;
+  $('autoNext').checked = cfg.autoNext;
+  $('sound').checked = cfg.sound;
+
+  function save() {
+    try { localStorage.setItem('pomodoro-nuria', JSON.stringify({ ...cfg, completed, day: today })); } catch (e) {}
+  }
+
+  function fmt(ms) {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  function setMessage(text) {
+    const el = $('message');
+    if (el.textContent === text) return;
+    el.textContent = text;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  }
+
+  function updateMessage() {
+    if (phase === 'break') return;
+    const progress = 1 - remaining / total;
+    let tier = 0;
+    WORK_MSGS.forEach((t, i) => { if (progress >= t.from) tier = i; });
+    if (tier !== msgTier) {
+      msgTier = tier;
+      setMessage(pick(WORK_MSGS[tier].msgs));
+    }
+  }
+
+  function render() {
+    $('digits').textContent = fmt(remaining);
+    bar.style.strokeDashoffset = CIRC * (1 - remaining / total);
+    document.title = `${fmt(remaining)} · ${phase === 'work' ? 'Trabajo' : 'Descanso'} – Pomodoro de Nuria`;
+    $('mode').textContent = phase === 'work' ? 'Tiempo de trabajo' : 'Tiempo de descanso';
+    document.body.classList.toggle('break', phase === 'break');
+    $('startBtn').textContent = running ? '⏸ Pausar' : (started ? '▶ Reanudar' : '▶ Empezar');
+    $('state').textContent = running ? (phase === 'work' ? 'Concentrada…' : 'Descansando…')
+                                     : (started ? 'En pausa' : 'Listo para empezar');
+    $('tomatoes').textContent = '🍅'.repeat(Math.min(completed, 12)) + (completed > 12 ? ` +${completed - 12}` : '');
+    $('countText').textContent = `Pomodoros completados hoy: ${completed}`;
+  }
+
+  function tick() {
+    remaining = endAt - Date.now();
+    if (remaining <= 0) { remaining = 0; render(); finishPhase(); return; }
+    updateMessage();
+    render();
+  }
+
+  function start() {
+    if (running) return;
+    unlockAudio();
+    running = true; started = true;
+    endAt = Date.now() + remaining;
+    tickId = setInterval(tick, 250);
+    if (phase === 'work') { msgTier = -1; updateMessage(); }
+    render();
+  }
+
+  function pause() {
+    if (!running) return;
+    running = false;
+    clearInterval(tickId);
+    remaining = Math.max(0, endAt - Date.now());
+    setMessage(PAUSE_MSG);
+    render();
+  }
+
+  function setPhase(p) {
+    phase = p;
+    total = (p === 'work' ? cfg.work : cfg.brk) * 60000;
+    remaining = total;
+    msgTier = -1;
+    started = false;
+    if (p === 'break') setMessage(pick(BREAK_MSGS));
+    else setMessage(pick(WORK_MSGS[0].msgs));
+  }
+
+  function finishPhase() {
+    clearInterval(tickId);
+    running = false;
+    beep(phase === 'work');
+    celebrate(phase === 'work');
+    if (phase === 'work') {
+      completed++; save();
+      notify('¡Pomodoro completado, Nuria! 🎉', 'Hora de descansar un poco.');
+      setPhase('break');
+    } else {
+      notify('¡Se acabó el descanso, Nuria! 💪', 'A por el siguiente pomodoro.');
+      setPhase('work');
+    }
+    render();
+    if (cfg.autoNext) start();
+  }
+
+  function reset() {
+    clearInterval(tickId);
+    running = false;
+    setPhase(phase);
+    render();
+  }
+
+  function skip() {
+    clearInterval(tickId);
+    running = false;
+    setPhase(phase === 'work' ? 'break' : 'work');
+    render();
+  }
+
+  // ---- Foto en grande en cada cambio de fase ----
+  const TO_BREAK = [
+    ['¡Pomodoro completado, Nuria! 🎉', 'Te has ganado un descanso. ¡Qué orgullo!'],
+    ['¡Lo has clavado, Nuria! 🌟', 'Respira, estira y bebe agua.'],
+    ['¡Uno más, Nuria! 🍅', 'Descansa un poco, que lo estás haciendo genial.'],
+  ];
+  const TO_WORK = [
+    ['¡Se acabó el descanso, Nuria! 💪', '¡A por el siguiente, que tú puedes!'],
+    ['¡Vamos Nuria! 🚀', 'Otro empujón y ya queda menos.'],
+    ['¡De vuelta al lío, Nuria! 🎯', 'Concentración y a por ello.'],
+  ];
+  let celebrateTimer = null;
+  function celebrate(workDone) {
+    const [title, text] = pick(workDone ? TO_BREAK : TO_WORK);
+    $('celebrateImg').src = photo || DEFAULT_PHOTO;
+    $('celebrateTitle').textContent = title;
+    $('celebrateText').textContent = text;
+    $('celebrate').classList.toggle('to-break', workDone);
+    $('celebrate').hidden = false;
+    clearTimeout(celebrateTimer);
+    celebrateTimer = setTimeout(hideCelebrate, 8000);
+  }
+  function hideCelebrate() { clearTimeout(celebrateTimer); $('celebrate').hidden = true; }
+  $('celebrateBtn').addEventListener('click', hideCelebrate);
+  $('celebrate').addEventListener('click', e => { if (e.target.id === 'celebrate') hideCelebrate(); });
+
+  // ---- Sonido (Web Audio, sin archivos) ----
+  let audioCtx = null;
+  function unlockAudio() {
+    if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function beep(happy) {
+    if (!cfg.sound || !audioCtx) return;
+    const notes = happy ? [660, 880, 1046] : [880, 660, 523];
+    notes.forEach((f, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const t = audioCtx.currentTime + i * 0.22;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t); o.stop(t + 0.4);
+    });
+  }
+
+  // ---- Notificaciones del sistema (opcional) ----
+  function notify(title, body) {
+    if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+      new Notification(title, { body });
+    }
+  }
+
+  // ---- Eventos ----
+  $('startBtn').addEventListener('click', () => {
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    running ? pause() : start();
+  });
+  $('resetBtn').addEventListener('click', reset);
+  $('skipBtn').addEventListener('click', skip);
+
+  function readNum(el, min, max, fallback) {
+    const v = Math.round(Number(el.value));
+    if (!Number.isFinite(v) || v < min) return fallback;
+    return Math.min(v, max);
+  }
+  $('workMin').addEventListener('change', e => {
+    cfg.work = readNum(e.target, 1, 180, cfg.work); e.target.value = cfg.work; save();
+    if (phase === 'work' && !started) { setPhase('work'); render(); }
+  });
+  $('breakMin').addEventListener('change', e => {
+    cfg.brk = readNum(e.target, 1, 60, cfg.brk); e.target.value = cfg.brk; save();
+    if (phase === 'break' && !started) { setPhase('break'); render(); }
+  });
+  $('autoNext').addEventListener('change', e => { cfg.autoNext = e.target.checked; save(); });
+  $('sound').addEventListener('change', e => { cfg.sound = e.target.checked; save(); });
+
+  // Barra espaciadora = pausar / reanudar
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); $('startBtn').click(); }
+  });
+
+  // ---- Foto personalizada ----
+  const PHOTO_KEY = 'pomodoro-nuria-foto';
+  const DEFAULT_PHOTO = new URL('nuria.jpg', location.href).href;   // foto por defecto (en la misma carpeta)
+  let photo = null;
+  try { photo = localStorage.getItem(PHOTO_KEY); } catch (e) {}
+  if (!photo) photo = DEFAULT_PHOTO;
+  cfg.photoBg = saved.photoBg ?? true;
+  $('photoBg').checked = cfg.photoBg;
+
+  function applyPhoto() {
+    const has = !!photo;
+    $('avatar').hidden = !has;
+    $('card').classList.toggle('with-photo', has);
+    $('photoDel').hidden = !has || photo === DEFAULT_PHOTO;
+    $('photoDel').textContent = '↺ Volver a la foto original';
+    $('photoBtn').textContent = has ? '📷 Cambiar foto' : '📷 Elegir foto';
+    if (has) {
+      $('avatar').src = photo;
+      document.body.style.setProperty('--photo', `url("${photo}")`);
+    }
+    document.body.classList.toggle('has-bg', has && cfg.photoBg);
+  }
+
+  // Reduce la foto para que quepa en el almacenamiento del navegador
+  function loadPhoto(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const img = new Image();
+    img.onload = () => {
+      const max = 1200, s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      photo = c.toDataURL('image/jpeg', 0.85);
+      URL.revokeObjectURL(img.src);
+      try { localStorage.setItem(PHOTO_KEY, photo); }
+      catch (e) { alert('La foto se verá ahora, pero es demasiado grande para guardarla en el navegador.'); }
+      applyPhoto();
+    };
+    img.src = URL.createObjectURL(file);
+  }
+
+  $('photoBtn').addEventListener('click', () => $('photoInput').click());
+  $('avatar').addEventListener('click', () => $('photoInput').click());
+  $('photoInput').addEventListener('change', e => { loadPhoto(e.target.files[0]); e.target.value = ''; });
+  $('photoDel').addEventListener('click', () => {
+    photo = DEFAULT_PHOTO;
+    try { localStorage.removeItem(PHOTO_KEY); } catch (e) {}
+    applyPhoto();
+  });
+  $('photoBg').addEventListener('change', e => { cfg.photoBg = e.target.checked; save(); applyPhoto(); });
+
+  // También se puede arrastrar una foto encima de la página
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => { e.preventDefault(); loadPhoto(e.dataTransfer.files[0]); });
+
+  applyPhoto();
+  setPhase('work');
+  render();
+})();
+</script>
+</body>
+</html>
