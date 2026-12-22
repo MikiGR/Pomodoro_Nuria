@@ -68,7 +68,7 @@
   .time .digits { font-size: 3.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
   .time .state { font-size: .85rem; color: var(--muted); margin-top: 2px; min-height: 1em; }
 
-  .schedule { display: flex; justify-content: center; gap: 36px; margin-top: 16px; }
+  .schedule { margin-top: 16px; }
   .schedule span { display: block; font-size: .8rem; color: var(--muted); }
   .schedule strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 
@@ -180,7 +180,6 @@
     </div>
 
     <div class="schedule">
-      <div><span>Inicio</span><strong id="startTime">--:--</strong></div>
       <div><span id="endLabel">Fin</span><strong id="endTime">--:--</strong></div>
     </div>
 
@@ -265,7 +264,6 @@
   let total = cfg.work * 60000;  // ms totales de la fase
   let remaining = total;         // ms restantes
   let running = false;
-  let startedAt = 0;             // hora a la que se inició la fase
   let endAt = 0;                 // timestamp de fin cuando está en marcha
   let tickId = null;
   let msgTier = -1;
@@ -291,7 +289,6 @@
 
   // En pausa, la hora de fin se va retrasando: es la que saldría si se reanuda ahora
   function renderSchedule() {
-    $('startTime').textContent = started ? clock(startedAt) : '--:--';
     $('endTime').textContent = started ? clock(running ? endAt : Date.now() + remaining) : '--:--';
     $('endLabel').textContent = started && !running ? 'Fin si reanudas ya' : 'Fin';
   }
@@ -338,7 +335,6 @@
   function start() {
     if (running) return;
     unlockAudio();
-    if (!started) startedAt = Date.now();
     running = true; started = true;
     endAt = Date.now() + remaining;
     tickId = setInterval(tick, 250);
